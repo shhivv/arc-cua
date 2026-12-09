@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import cached_property
 from typing import Any
 
@@ -44,11 +44,14 @@ class MacOSApp:
         import ApplicationServices as AS  # type: ignore
 
         running = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-        if running is None or not _alive(pid):
+        # NSRunningApplication is a cache fed by launch and terminate notifications: it can
+        # report nothing for a process that is still alive, and reports pid 0 for an app that
+        # is going away. The process itself decides whether it is running.
+        if not _alive(pid):
             raise TargetUnavailable(f"No app is running with process ID {pid}.")
         self.pid = pid
-        self.name = str(running.localizedName() or f"process {pid}")
-        bundle = running.bundleURL()
+        self.name = str((running.localizedName() if running is not None else None) or f"process {pid}")
+        bundle = running.bundleURL() if running is not None else None
         self.bundle_path = str(bundle.path()) if bundle is not None else None
         self.ax = AS.AXUIElementCreateApplication(pid)
         self._parking = WindowParking(pid, self.name, frame=self._frame)
@@ -61,7 +64,7 @@ class MacOSApp:
         """The running app with this bundle identifier; the first launched when there are several."""
         import AppKit  # type: ignore
 
-        running = AppKit.NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle_id) or []
+        running = _live_instances(AppKit.NSRunningApplication.runningApplicationsWithBundleIdentifier_(bundle_id) or [])
         if not running:
             raise TargetUnavailable(f"No app with bundle ID {bundle_id} is running.")
         return cls(int(running[0].processIdentifier()))
@@ -553,6 +556,16 @@ def _ax_frame(element: Any) -> Bounds | None:
     if not ok_position or not ok_size:
         return None
     return Bounds(float(point.x), float(point.y), float(dimensions.width), float(dimensions.height))
+
+
+def _live_instances(instances: Iterable[Any]) -> list[Any]:
+    """The entries that are actually running.
+
+    A terminating instance stays in NSRunningApplication's list for a moment, often with
+    pid 0; taking the first entry blindly then builds MacOSApp(0) and fails with
+    "pid must be a positive integer".
+    """
+    return [app for app in instances if app.processIdentifier() > 0 and not app.isTerminated()]
 
 
 def _alive(pid: int) -> bool:

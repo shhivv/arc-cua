@@ -112,3 +112,28 @@ def test_text_is_clicked_only_when_it_is_the_windows_own_title(monkeypatch):
 def test_with_no_inert_spot_nothing_is_clicked(monkeypatch):
     _hit_test(monkeypatch, {x: "AXTextField" for x in range(100, 201)})
     assert macos_app._inert_point(None, Bounds(100, 50, 100, 80)) is None
+
+
+class Instance:
+    """The two NSRunningApplication calls ``_live_instances`` makes."""
+
+    def __init__(self, pid: int, terminated: bool = False) -> None:
+        self.pid, self.terminated = pid, terminated
+
+    def processIdentifier(self) -> int:
+        return self.pid
+
+    def isTerminated(self) -> bool:
+        return self.terminated
+
+
+def test_a_terminating_instance_is_not_the_running_app():
+    # A quitting app is still listed for a moment, often with pid 0: taking it would
+    # build MacOSApp(0) and fail with "pid must be a positive integer".
+    quitting, live = Instance(0, terminated=True), Instance(4242)
+    assert macos_app._live_instances([quitting, live]) == [live]
+
+
+def test_an_instance_that_is_terminating_is_skipped_even_with_a_pid():
+    closing, live = Instance(4242, terminated=True), Instance(5151)
+    assert macos_app._live_instances([closing, live]) == [live]
