@@ -157,6 +157,24 @@ default 1), then raises `InvalidChoiceResponse` naming the question.
 
 See [the extension guide](https://github.com/shhivv/arc-cua/blob/master/site/llms-full.txt) for the request and answer shapes.
 
+**Any Jev-compatible endpoint.** A server that answers the same `POST /v1/systemone`
+request — a decision model you host yourself, or a gateway in front of one — needs no
+new transport: `TypeSafeJevPolicy` takes its own `base_url`, `model` and `api_key`.
+
+```python
+from arc_cua.policies import TypeSafeJevPolicy
+
+policy = TypeSafeJevPolicy(
+    base_url="http://127.0.0.1:8009/v1/systemone",
+    model="my-model",
+    api_key="local",  # local servers commonly ignore it
+)
+```
+
+`examples/compare_providers.py` picks such a server up from `SYSTEMONE_BASE_URL`,
+`SYSTEMONE_MODEL` and `SYSTEMONE_API_KEY`, so the same browser tasks can be compared
+between a hosted Jev and a self-hosted one.
+
 **OpenAI Decisions.** `OpenAIDecisionsTransport` sends the same questions to
 OpenAI's [Decisions API](https://developers.openai.com/api/docs/guides/decisions)
 (`gpt-6-luna`). It reads `OPENAI_API_KEY` and accepts screenshots, so
