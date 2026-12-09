@@ -6,6 +6,11 @@
 Providers run when their key is set in the environment or the repository's .env
 (TYPESAFE_API_KEY for JEV, OPENAI_API_KEY for OpenAI Decisions). Success is judged by an independent check of the
 page, not by the model's completion claim.
+
+A server that speaks the same `POST /v1/systemone` request as JEV — a self-hosted decision
+model or a Jev-compatible gateway — joins the comparison through SYSTEMONE_BASE_URL,
+SYSTEMONE_MODEL and SYSTEMONE_API_KEY (the key defaults to `local`, which local servers
+ignore).
 """
 
 from __future__ import annotations
@@ -86,6 +91,19 @@ def providers() -> dict[str, tuple[Callable[[], object], bool]]:
     found = {}
     if os.environ.get("TYPESAFE_API_KEY"):
         found["JEV (TypeSafe)"] = (TypeSafeJevPolicy, False)
+    if os.environ.get("SYSTEMONE_BASE_URL"):
+        # Any server that speaks POST /v1/systemone: a self-hosted decision model, a
+        # Jev-compatible gateway. TypeSafeJevPolicy already takes a base URL and model,
+        # so the comparison needs no provider-specific code.
+        base_url = os.environ["SYSTEMONE_BASE_URL"]
+        model = os.environ.get("SYSTEMONE_MODEL", "jev-latest")
+        api_key = os.environ.get("SYSTEMONE_API_KEY", "local")
+        found[f"Jev-compatible ({model})"] = (
+            lambda base_url=base_url, model=model, api_key=api_key: TypeSafeJevPolicy(
+                base_url=base_url, model=model, api_key=api_key
+            ),
+            False,
+        )
     if os.environ.get("OPENAI_API_KEY"):
         found["OpenAI Decisions"] = (lambda: ChoicePolicy(OpenAIDecisionsTransport()), False)
         found["OpenAI Decisions + screenshots"] = (
@@ -98,8 +116,9 @@ def load_env() -> None:
     env = ROOT / ".env"
     if not env.exists():
         return
+    keys = "TYPESAFE_API_KEY|OPENAI_API_KEY|SYSTEMONE_BASE_URL|SYSTEMONE_MODEL|SYSTEMONE_API_KEY"
     for line in env.read_text().splitlines():
-        match = re.match(r"\s*(?:export\s+)?(TYPESAFE_API_KEY|OPENAI_API_KEY)\s*=\s*['\"]?([^'\"\s]+)", line)
+        match = re.match(rf"\s*(?:export\s+)?({keys})\s*=\s*['\"]?([^'\"\s]+)", line)
         if match and not os.environ.get(match.group(1)):
             os.environ[match.group(1)] = match.group(2)
 
@@ -112,7 +131,7 @@ def main() -> None:
     load_env()
     available = providers()
     if not available:
-        raise SystemExit("Set TYPESAFE_API_KEY or OPENAI_API_KEY")
+        raise SystemExit("Set TYPESAFE_API_KEY, SYSTEMONE_BASE_URL or OPENAI_API_KEY")
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *_):

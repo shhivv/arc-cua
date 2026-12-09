@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### For decision providers
+
+- **Any Jev-compatible endpoint in the provider comparison.**
+  `examples/compare_providers.py` also runs a server that speaks `POST /v1/systemone`
+  when `SYSTEMONE_BASE_URL` is set, naming it with `SYSTEMONE_MODEL` and
+  `SYSTEMONE_API_KEY` (default `local`). It goes through `TypeSafeJevPolicy`
+  unchanged, so a self-hosted decision model is measured by the same tasks and
+  checks as the hosted Jev. `README.md` shows the same policy built by hand.
+
 ## 0.1.1 — 2026-10-05
 
 ### For apps that embed the driver
